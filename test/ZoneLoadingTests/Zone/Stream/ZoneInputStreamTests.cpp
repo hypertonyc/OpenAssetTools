@@ -1,4 +1,5 @@
 #include "Loading/Exception/BlockOverflowException.h"
+#include "Loading/Exception/InvalidAliasTypeException.h"
 #include "Loading/Exception/OutOfFillBoundsException.h"
 #include "Loading/ILoadingStream.h"
 #include "Utils/MemoryManager.h"
@@ -128,5 +129,18 @@ namespace
         REQUIRE(stream->AllocOutOfBlock<std::uint64_t>(4u, 16u) != nullptr);
         REQUIRE_THROWS_AS(stream->AllocOutOfBlock<std::uint64_t>(4u, 17u), BlockOverflowException);
         REQUIRE_THROWS_AS(stream->AllocOutOfBlock<std::uint64_t>(4u, std::numeric_limits<size_t>::max() - 0xFFu), BlockOverflowException);
+    }
+
+    TEST_CASE("ZoneInputStream: Throws when an inserted alias is looked up as a different type", "[zone-loading][stream]")
+    {
+        const SingleBlockStream stream(16u);
+        const auto lookupEntry = stream->InsertPointerAliasLookup();
+
+        std::uint32_t inserted = 0u;
+        stream->SetInsertedPointerAliasLookup(lookupEntry, &inserted);
+
+        auto* const zonePointer = reinterpret_cast<std::uint32_t*>(lookupEntry + 1u);
+        REQUIRE(stream->ConvertOffsetToAliasLookup(zonePointer) == &inserted);
+        REQUIRE_THROWS_AS(stream->ConvertOffsetToAliasLookup(reinterpret_cast<float*>(zonePointer)), InvalidAliasTypeException);
     }
 } // namespace

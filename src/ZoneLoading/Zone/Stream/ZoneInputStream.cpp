@@ -1,6 +1,7 @@
 #include "ZoneInputStream.h"
 
 #include "Loading/Exception/BlockOverflowException.h"
+#include "Loading/Exception/InvalidAliasTypeException.h"
 #include "Loading/Exception/InvalidOffsetBlockException.h"
 #include "Loading/Exception/InvalidOffsetBlockOffsetException.h"
 #include "Loading/Exception/OutOfBlockBoundsException.h"
@@ -49,6 +50,12 @@ void* ZoneStreamFillReadAccessor::BlockBuffer(const size_t offset) const
 
 namespace
 {
+    struct AliasRedirect
+    {
+        void* m_value;
+        std::type_index m_type;
+    };
+
     class XBlockInputStream final : public ZoneInputStream
     {
     public:
@@ -324,10 +331,10 @@ namespace
             return zonePtr;
         }
 
-        void SetInsertedPointerAliasLookup(const uintptr_t zonePtr, void* value) override
+        void SetInsertedPointerAliasLookup(const uintptr_t zonePtr, void* value, const std::type_index type) override
         {
             assert((static_cast<block_t>((zonePtr & m_block_mask) >> m_block_shift)) < m_blocks.size());
-            m_alias_redirect_lookup.emplace(zonePtr, value);
+            m_alias_redirect_lookup.emplace(zonePtr, AliasRedirect{.m_value = value, .m_type = type});
         }
 
         void* ConvertOffsetToPointerNative(const void* offset) override
@@ -408,7 +415,7 @@ namespace
             return MaybePointerFromLookup<void>(&block->m_buffer[blockOffset], blockNum, blockOffset);
         }
 
-        void* ConvertOffsetToAliasLookup(const void* offset) override
+        void* ConvertOffsetToAliasLookup(const void* offset, const std::type_index type) override
         {
             // For details see ConvertOffsetToPointer
             const auto offsetInt = reinterpret_cast<uintptr_t>(offset) - 1u;
@@ -426,7 +433,12 @@ namespace
 
             const auto foundAliasLookup = m_alias_redirect_lookup.find(offsetInt);
             if (foundAliasLookup != m_alias_redirect_lookup.end())
-                return foundAliasLookup->second;
+            {
+                if (foundAliasLookup->second.m_type != type)
+                    throw InvalidAliasTypeException(blockNum, blockOffset);
+
+                return foundAliasLookup->second.m_value;
+            }
 
             const auto foundPointerLookup = m_pointer_redirect_lookup.find(offsetInt);
             if (foundPointerLookup != m_pointer_redirect_lookup.end())
@@ -537,7 +549,7 @@ namespace
         size_t m_last_fill_size;
         // These lookups map a block offset to a pointer in case of a platform mismatch
         std::unordered_map<uintptr_t, void*> m_pointer_redirect_lookup;
-        std::unordered_map<uintptr_t, void*> m_alias_redirect_lookup;
+        std::unordered_map<uintptr_t, AliasRedirect> m_alias_redirect_lookup;
 
         bool m_has_progress_callback;
         std::unique_ptr<ProgressCallback> m_progress_callback;

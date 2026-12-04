@@ -13,6 +13,8 @@
 #include <memory>
 #include <optional>
 #include <type_traits>
+#include <typeindex>
+#include <typeinfo>
 #include <vector>
 
 // #define DEBUG_OFFSETS 1
@@ -203,7 +205,12 @@ public:
     }
 
     virtual uintptr_t InsertPointerAliasLookup() = 0;
-    virtual void SetInsertedPointerAliasLookup(uintptr_t lookupEntry, void* value) = 0;
+    virtual void SetInsertedPointerAliasLookup(uintptr_t lookupEntry, void* value, std::type_index type) = 0;
+
+    template<typename T> void SetInsertedPointerAliasLookup(const uintptr_t lookupEntry, T* value)
+    {
+        SetInsertedPointerAliasLookup(lookupEntry, const_cast<void*>(static_cast<const void*>(value)), typeid(T));
+    }
 
     virtual void* ConvertOffsetToPointerNative(const void* offset) = 0;
 
@@ -233,11 +240,11 @@ public:
         return MaybePointerFromLookup<T>(ConvertOffsetToPointerLookup(static_cast<const void*>(offset)));
     }
 
-    virtual void* ConvertOffsetToAliasLookup(const void* offset) = 0;
+    virtual void* ConvertOffsetToAliasLookup(const void* offset, std::type_index type) = 0;
 
     template<typename T> T* ConvertOffsetToAliasLookup(T* offset)
     {
-        return static_cast<T*>(ConvertOffsetToAliasLookup(static_cast<const void*>(offset)));
+        return static_cast<T*>(ConvertOffsetToAliasLookup(static_cast<const void*>(offset), typeid(T)));
     }
 
 #ifdef DEBUG_OFFSETS
