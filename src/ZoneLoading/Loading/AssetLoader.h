@@ -17,7 +17,14 @@ protected:
                                  std::vector<scr_string_t> scriptStrings,
                                  std::vector<IndirectAssetReference> indirectAssetReferences) const;
 
+    XAssetInfoGeneric* LinkAsset(const char* name,
+                                 void* asset,
+                                 std::vector<XAssetInfoGeneric*> dependencies,
+                                 std::vector<scr_string_t> scriptStrings,
+                                 std::vector<IndirectAssetReference> indirectAssetReferences) const;
+
     [[nodiscard]] XAssetInfoGeneric* GetAssetInfo(const std::string& name) const;
+    [[nodiscard]] XAssetInfoGeneric* GetAssetInfo(const char* name) const;
 
     scr_string_t* varScriptString;
 
