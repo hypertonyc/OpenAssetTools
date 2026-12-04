@@ -3,6 +3,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <cstring>
 
 namespace
 {
@@ -23,5 +24,18 @@ namespace
         block.Alloc(0u);
         REQUIRE(block.m_buffer.get() == nullptr);
         REQUIRE(block.m_buffer_size == 0u);
+    }
+
+    TEST_CASE("Zone block buffers are followed by a zero byte", "[zone-loading][stream]")
+    {
+        XBlock block("test", 0, XBlockType::BLOCK_TYPE_NORMAL);
+        constexpr size_t sizes[]{1u, 7u, 4096u};
+
+        for (const auto size : sizes)
+        {
+            block.Alloc(size);
+            std::memset(block.m_buffer.get(), 0xFF, size);
+            REQUIRE(block.m_buffer[size] == 0u);
+        }
     }
 } // namespace

@@ -26,7 +26,9 @@ void XBlock::Alloc(const size_t blockSize)
 {
     if (blockSize > 0)
     {
-        m_buffer.reset(static_cast<std::uint8_t*>(::operator new[](blockSize, XBLOCK_BUFFER_ALIGNMENT)));
+        // A zero byte past the end keeps strings that point into the block terminated within the allocation
+        m_buffer.reset(static_cast<std::uint8_t*>(::operator new[](blockSize + 1u, XBLOCK_BUFFER_ALIGNMENT)));
+        m_buffer[blockSize] = 0u;
         m_buffer_size = blockSize;
     }
     else
