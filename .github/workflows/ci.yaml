@@ -108,6 +108,7 @@ jobs:
           ./UnlinkingTests
           ./ZoneCodeGeneratorLibTests
           ./ZoneCommonTests
+          ./ZoneLoadingTests
 
   build-test-windows:
     strategy:
@@ -206,5 +207,7 @@ jobs:
           ./ZoneCodeGeneratorLibTests
           $combinedExitCode = [System.Math]::max($combinedExitCode, $LASTEXITCODE)
           ./ZoneCommonTests
+          $combinedExitCode = [System.Math]::max($combinedExitCode, $LASTEXITCODE)
+          ./ZoneLoadingTests
           $combinedExitCode = [System.Math]::max($combinedExitCode, $LASTEXITCODE)
           exit $combinedExitCode

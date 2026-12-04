@@ -28,21 +28,21 @@ public:
 
     template<typename T> void Fill(T& value, const size_t offset) const
     {
-        assert(offset + sizeof(T) <= m_buffer_size);
+        CheckBounds(offset, sizeof(T));
 
         value = *reinterpret_cast<const T*>(static_cast<const char*>(m_block_buffer) + offset);
     }
 
     template<typename T, size_t S> void FillArray(T (&value)[S], const size_t offset) const
     {
-        assert(offset + sizeof(T) * S <= m_buffer_size);
+        CheckBounds(offset, sizeof(T) * S);
 
         std::memcpy(value, static_cast<const char*>(m_block_buffer) + offset, sizeof(T) * S);
     }
 
     template<typename T> void FillPtr(T*& value, const size_t offset) const
     {
-        assert(offset + m_pointer_byte_count <= m_buffer_size);
+        CheckBounds(offset, m_pointer_byte_count);
         assert(m_pointer_byte_count <= sizeof(uintptr_t));
 
         value = nullptr;
@@ -50,6 +50,8 @@ public:
     }
 
 private:
+    void CheckBounds(size_t offset, size_t size) const;
+
     void* m_block_buffer;
     size_t m_buffer_size;
     unsigned m_pointer_byte_count;
@@ -146,12 +148,14 @@ public:
 
     virtual void* AllocOutOfBlock(unsigned align, size_t size) = 0;
 
+    virtual void* AllocOutOfBlockArray(unsigned align, size_t elementSize, size_t count) = 0;
+
     /**
      * \copydoc ZoneInputStream#AllocOutOfBlock(unsigned)
      */
     template<typename T> T* AllocOutOfBlock(const unsigned align, const size_t arraySize = 1u)
     {
-        return static_cast<T*>(AllocOutOfBlock(align, sizeof(T) * arraySize));
+        return static_cast<T*>(AllocOutOfBlockArray(align, sizeof(T), arraySize));
     }
 
     /**

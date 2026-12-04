@@ -4,6 +4,7 @@
 #include "Loading/Exception/InvalidOffsetBlockException.h"
 #include "Loading/Exception/InvalidOffsetBlockOffsetException.h"
 #include "Loading/Exception/OutOfBlockBoundsException.h"
+#include "Loading/Exception/OutOfFillBoundsException.h"
 #include "Utils/Alignment.h"
 #include "Utils/Logging/Log.h"
 
@@ -24,9 +25,15 @@ ZoneStreamFillReadAccessor::ZoneStreamFillReadAccessor(void* blockBuffer, const 
     assert(m_pointer_byte_count <= sizeof(uintptr_t));
 }
 
+void ZoneStreamFillReadAccessor::CheckBounds(const size_t offset, const size_t size) const
+{
+    if (offset > m_buffer_size || size > m_buffer_size - offset)
+        throw OutOfFillBoundsException(offset, size, m_buffer_size);
+}
+
 ZoneStreamFillReadAccessor ZoneStreamFillReadAccessor::AtOffset(const size_t offset) const
 {
-    assert(offset <= m_buffer_size);
+    CheckBounds(offset, 0);
     return ZoneStreamFillReadAccessor(static_cast<char*>(m_block_buffer) + offset, m_buffer_size - offset, m_pointer_byte_count, m_offset + offset);
 }
 
@@ -153,6 +160,22 @@ namespace
             return m_memory.AllocRaw(size);
         }
 
+        void* AllocOutOfBlockArray(const unsigned align, const size_t elementSize, const size_t count) override
+        {
+            assert(!m_block_stack.empty());
+
+            if (m_block_stack.empty())
+                return nullptr;
+
+            auto* block = m_block_stack.top();
+
+            Align(*block, align);
+            // Every element is read from the current block afterward and takes at least one byte of it
+            EnsureBlockSpace(*block, count);
+
+            return m_memory.AllocRaw(elementSize * count);
+        }
+
         void LoadDataRaw(void* dst, const size_t size) override
         {
             m_stream.Load(dst, size);
@@ -168,7 +191,7 @@ namespace
                 if (block->m_buffer.get() > dst || block->m_buffer.get() + block->m_buffer_size < dst)
                     throw OutOfBlockBoundsException(block);
 
-                if (static_cast<uint8_t*>(dst) + size > block->m_buffer.get() + block->m_buffer_size)
+                if (size > block->m_buffer_size - static_cast<size_t>(static_cast<uint8_t*>(dst) - block->m_buffer.get()))
                     throw BlockOverflowException(block);
 
                 // Theoretically ptr should always be at the current block offset.
@@ -218,8 +241,9 @@ namespace
             // If no block has been pushed, load raw
             if (!m_block_stack.empty())
             {
-                const auto* block = m_block_stack.top();
-                auto* blockBufferForFill = &block->m_buffer[m_block_offsets[block->m_index]];
+                auto* block = m_block_stack.top();
+                EnsureBlockSpace(*block, size);
+                auto* blockBufferForFill = block->m_buffer.get() + m_block_offsets[block->m_index];
 
                 LoadDataFromBlock(*block, blockBufferForFill, size);
 
@@ -239,9 +263,10 @@ namespace
             // If no block has been pushed, load raw
             if (!m_block_stack.empty())
             {
-                const auto* block = m_block_stack.top();
-                auto* blockBufferForFill = &block->m_buffer[m_block_offsets[block->m_index]] - appendOffset;
-                LoadDataFromBlock(*block, &block->m_buffer[m_block_offsets[block->m_index]], appendSize);
+                auto* block = m_block_stack.top();
+                EnsureBlockSpace(*block, appendSize);
+                auto* blockBufferForFill = block->m_buffer.get() + m_block_offsets[block->m_index] - appendOffset;
+                LoadDataFromBlock(*block, block->m_buffer.get() + m_block_offsets[block->m_index], appendSize);
 
                 return ZoneStreamFillReadAccessor(blockBufferForFill, m_last_fill_size, m_pointer_byte_count, 0);
             }
@@ -258,7 +283,7 @@ namespace
             if (!m_block_stack.empty())
             {
                 const auto* block = m_block_stack.top();
-                auto* blockBufferForFill = &block->m_buffer[m_block_offsets[block->m_index]] - m_last_fill_size;
+                auto* blockBufferForFill = block->m_buffer.get() + m_block_offsets[block->m_index] - m_last_fill_size;
 
                 return ZoneStreamFillReadAccessor(blockBufferForFill, m_last_fill_size, m_pointer_byte_count, 0);
             }
@@ -430,6 +455,13 @@ namespace
 #endif
 
     private:
+        void EnsureBlockSpace(XBlock& block, const size_t size) const
+        {
+            const auto offset = m_block_offsets[block.m_index];
+            if (offset > block.m_buffer_size || size > block.m_buffer_size - offset)
+                throw BlockOverflowException(&block);
+        }
+
         void LoadDataFromBlock(const XBlock& block, void* dst, const size_t size)
         {
             switch (block.m_type)
