@@ -111,6 +111,9 @@ namespace
     {
         const SingleBlockStream stream(0u);
 
+        auto* dst = stream->Alloc(4u);
+        REQUIRE(dst == nullptr);
+        REQUIRE_THROWS_AS(stream->LoadDataInBlock(dst, 4u), BlockOverflowException);
         REQUIRE_THROWS_AS(stream->LoadWithFill(4u), BlockOverflowException);
     }
 

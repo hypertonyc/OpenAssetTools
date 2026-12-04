@@ -147,7 +147,7 @@ namespace
             if (m_block_offsets[block->m_index] > block->m_buffer_size)
                 throw BlockOverflowException(block);
 
-            return &block->m_buffer[m_block_offsets[block->m_index]];
+            return block->m_buffer.get() + m_block_offsets[block->m_index];
         }
 
         void* AllocOutOfBlock(const unsigned align, const size_t size) override
@@ -202,7 +202,7 @@ namespace
                     throw BlockOverflowException(block);
 
                 // Theoretically ptr should always be at the current block offset.
-                assert(dst == &block->m_buffer[m_block_offsets[block->m_index]]);
+                assert(dst == block->m_buffer.get() + m_block_offsets[block->m_index]);
 
                 LoadDataFromBlock(*block, dst, size);
             }
@@ -225,7 +225,7 @@ namespace
                 throw OutOfBlockBoundsException(block);
 
             // Theoretically ptr should always be at the current block offset.
-            assert(dst == &block->m_buffer[m_block_offsets[block->m_index]]);
+            assert(dst == block->m_buffer.get() + m_block_offsets[block->m_index]);
 
             uint8_t byte;
             auto offset = static_cast<size_t>(static_cast<uint8_t*>(dst) - block->m_buffer.get());
