@@ -7,7 +7,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <string>
 #include <string_view>
+#include <vector>
 #include <zip.h>
 
 namespace fs = std::filesystem;
@@ -53,5 +55,35 @@ namespace
         REQUIRE(stream.gcount() == static_cast<std::streamsize>(buffer.size()));
         REQUIRE(std::string_view{buffer.data(), buffer.size()} == CONTENTS);
         REQUIRE(stream.get() == std::char_traits<char>::eof());
+    }
+
+    TEST_CASE("Iwd: Reads entries with names longer than 255 characters", "[searchpath][iwd]")
+    {
+        const auto entryName = std::string(300u, 'a') + ".txt";
+        constexpr auto CONTENTS = "IWD long name test";
+
+        const auto tempDirectory = oat::paths::GetTempDirectory("iwd");
+        fs::create_directories(tempDirectory);
+        const auto iwdPath = tempDirectory / "long-name.iwd";
+
+        {
+            std::ofstream stream(iwdPath, std::ios::out | std::ios::binary);
+            WriteIwd(stream, entryName, CONTENTS);
+            stream.close();
+        }
+
+        const auto searchPath = iwd::LoadFromFile(iwdPath.string());
+        REQUIRE(searchPath);
+
+        std::vector<std::string> names;
+        searchPath->Find(
+            [&names](const std::string& name)
+            {
+                names.emplace_back(name);
+            });
+        REQUIRE(names == std::vector{entryName});
+
+        const auto file = searchPath->Open(entryName);
+        REQUIRE(file.IsOpen());
     }
 } // namespace

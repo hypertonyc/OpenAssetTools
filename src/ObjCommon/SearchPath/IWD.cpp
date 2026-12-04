@@ -232,11 +232,14 @@ namespace
             auto ret = unzGoToFirstFile(m_unz_file);
             while (ret == Z_OK)
             {
-                unz_file_info64 info;
-                char fileNameBuffer[256];
-                unzGetCurrentFileInfo64(m_unz_file, &info, fileNameBuffer, sizeof(fileNameBuffer), nullptr, 0, nullptr, 0);
+                unz_file_info64 info{};
+                if (unzGetCurrentFileInfo64(m_unz_file, &info, nullptr, 0, nullptr, 0, nullptr, 0) != UNZ_OK)
+                    break;
 
-                std::string fileName(fileNameBuffer);
+                std::string fileName(info.size_filename, '\0');
+                if (unzGetCurrentFileInfo64(m_unz_file, nullptr, fileName.data(), static_cast<uLong>(fileName.size()), nullptr, 0, nullptr, 0) != UNZ_OK)
+                    break;
+
                 fs::path path(fileName);
 
                 if (path.has_filename())
